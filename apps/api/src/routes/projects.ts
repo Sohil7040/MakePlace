@@ -1,241 +1,266 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { anyAuthenticated } from '../lib/auth.js';
 import { prisma } from '../lib/prisma.js';
-import {
-  projectCreateSchema,
-  projectUpdateSchema,
-  mediaCreateSchema,
-} from '../lib/schemas.js';
-import { anyAuthenticated, mentorOrAdmin } from '../lib/auth.js';
+import { analyzeProject } from '../lib/ai/project-analyzer.js';
 
-async function getStudentForUser(userId: string, role: string) {
-  if (role !== 'student') return null;
-  return prisma.student.findFirst({ where: { userId } });
-}
+const createProjectSchema = z.object({
+  workspaceId: z.string(),
+  name: z.string().min(2),
+  description: z.string(),
+  projectType: z.enum(['hackathon', 'college_project', 'startup', 'open_source', 'personal', 'other']).default('hackathon'),
+  deadline: z.string().optional(),
+  repoUrl: z.string().optional(),
+  requirementsText: z.string().optional(),
+});
 
 export async function projectRoutes(app: FastifyInstance) {
-  app.get('/api/projects/:id/collaborators', { preHandler: anyAuthenticated }, async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const collaborators = await prisma.projectCollaborator.findMany({
-      where: { projectId: id },
-      include: { student: { select: { id: true, fullName: true, photo: true } } }
-    });
-    return { collaborators };
-  });
-
-  app.post('/api/projects/:id/collaborators', { preHandler: anyAuthenticated }, async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const { studentId } = request.body as { studentId: string };
-    
-    const existing = await prisma.project.findUnique({ where: { id } });
-    if (!existing) return reply.status(404).send({ error: 'Project not found' });
-
-    if (request.user.role === 'student') {
-      const student = await getStudentForUser(request.user.id, request.user.role);
-      if (student?.id !== existing.studentId) return reply.status(403).send({ error: 'Only owner can add collaborators' });
-    }
-
-    const collaborator = await prisma.projectCollaborator.create({
-      data: { projectId: id, studentId },
-      include: { student: { select: { id: true, fullName: true, photo: true } } }
-    });
-
-    return reply.status(201).send({ collaborator });
-  });
-
-  app.delete('/api/projects/:id/collaborators/:collaboratorId', { preHandler: anyAuthenticated }, async (request, reply) => {
-    const { id, collaboratorId } = request.params as { id: string, collaboratorId: string };
-    const existing = await prisma.project.findUnique({ where: { id } });
-    if (!existing) return reply.status(404).send({ error: 'Project not found' });
-
-    if (request.user.role === 'student') {
-      const student = await getStudentForUser(request.user.id, request.user.role);
-      if (student?.id !== existing.studentId) return reply.status(403).send({ error: 'Only owner can remove collaborators' });
-    }
-
-    await prisma.projectCollaborator.delete({ where: { id: collaboratorId } });
-    return reply.status(204).send();
-  });
-
-  app.get('/api/projects/explore', { preHandler: anyAuthenticated }, async (request) => {
-    const projects = await prisma.project.findMany({
-      where: { status: 'published' },
-      include: { 
-        media: true, 
-        student: { select: { id: true, fullName: true, photo: true } },
-        _count: { select: { sparks: true } },
-      },
-      orderBy: { publishedAt: 'desc' },
-    });
-    return { projects };
-  });
-
-  app.post('/api/projects/:id/spark', { preHandler: anyAuthenticated }, async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const student = await getStudentForUser(request.user.id, request.user.role);
-    
-    if (!student) return reply.status(403).send({ error: 'Only students can give sparks' });
-
-    const existing = await prisma.spark.findUnique({
-      where: { studentId_projectId: { studentId: student.id, projectId: id } }
-    });
-
-    if (existing) {
-      await prisma.spark.delete({ where: { id: existing.id } });
-      return { success: true, sparked: false };
-    } else {
-      await prisma.spark.create({ data: { studentId: student.id, projectId: id } });
-      return { success: true, sparked: true };
-    }
-  });
-
-  app.get('/api/projects', { preHandler: anyAuthenticated }, async (request) => {
-    if (request.user.role === 'student') {
-      const student = await getStudentForUser(request.user.id, request.user.role);
-      const projects = await prisma.project.findMany({
-        where: { studentId: student?.id },
-        include: { media: true },
-        orderBy: { createdAt: 'desc' },
-      });
-      return { projects };
-    }
+  // List projects for a workspace
+  app.get('/api/v1/workspaces/:workspaceId/projects', { preHandler: anyAuthenticated }, async (request) => {
+    const { workspaceId } = request.params as { workspaceId: string };
 
     const projects = await prisma.project.findMany({
-      include: { media: true, student: { select: { id: true, fullName: true } } },
-      orderBy: { createdAt: 'desc' },
-    });
-    return { projects };
-  });
-
-  app.get('/api/students/:studentId/projects', { preHandler: anyAuthenticated }, async (request) => {
-    const { studentId } = request.params as { studentId: string };
-    const projects = await prisma.project.findMany({
-      where: { studentId },
-      include: { media: true },
-      orderBy: { createdAt: 'desc' },
-    });
-    return { projects };
-  });
-
-  app.get('/api/projects/:id', { preHandler: anyAuthenticated }, async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const project = await prisma.project.findUnique({
-      where: { id },
+      where: { workspaceId },
       include: {
-        media: true,
-        student: { select: { id: true, fullName: true, userId: true } },
-        collaborators: { include: { student: { select: { id: true, fullName: true, photo: true } } } }
+        blueprint: true,
+        members: { include: { user: true } },
+        _count: { select: { tasks: true, apiContracts: true, documents: true, decisions: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    return { projects };
+  });
+
+  // Get project full context
+  app.get('/api/v1/projects/:id', { preHandler: anyAuthenticated }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+
+    const project = await prisma.project.findFirst({
+      where: {
+        OR: [
+          { id },
+          { slug: id },
+        ],
+      },
+      include: {
+        workspace: true,
+        team: true,
+        members: { include: { user: true } },
+        blueprint: true,
+        constitution: true,
+        requirements: true,
+        documents: true,
+        tasks: {
+          include: {
+            owner: true,
+            dependencies: { include: { dependsOnTask: true } },
+            relatedApi: true,
+          },
+          orderBy: { order: 'asc' },
+        },
+        apiContracts: { include: { owner: true } },
+        databaseModels: true,
+        architectureComponents: {
+          include: { sourceConnections: true, targetConnections: true },
+        },
+        architectureConnections: true,
+        decisions: { include: { author: true } },
+        gitRepositories: { include: { pullRequests: true } },
+        integrationChecks: { orderBy: { ranAt: 'desc' }, take: 1 },
       },
     });
+
     if (!project) return reply.status(404).send({ error: 'Project not found' });
-
-    if (request.user.role === 'student') {
-      const student = await getStudentForUser(request.user.id, request.user.role);
-      const isOwner = student?.id === project.studentId;
-      const isCollab = project.collaborators.some(c => c.studentId === student?.id);
-      if (!isOwner && !isCollab) {
-        return reply.status(403).send({ error: 'Forbidden' });
-      }
-    }
-
     return { project };
   });
 
-  app.post('/api/students/:studentId/projects', { preHandler: anyAuthenticated }, async (request, reply) => {
-    const { studentId } = request.params as { studentId: string };
-    const body = projectCreateSchema.parse(request.body);
+  // Create New Project & Trigger AI Blueprint Ingestion
+  app.post('/api/v1/projects', { preHandler: anyAuthenticated }, async (request, reply) => {
+    const userId = request.user.id;
+    const body = createProjectSchema.parse(request.body);
 
-    if (request.user.role === 'student') {
-      const student = await getStudentForUser(request.user.id, request.user.role);
-      if (student?.id !== studentId) return reply.status(403).send({ error: 'Forbidden' });
-    }
+    const slug = body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
+    const deadlineDate = body.deadline ? new Date(body.deadline) : new Date(Date.now() + 6 * 60 * 60 * 1000);
 
     const project = await prisma.project.create({
       data: {
-        ...body,
-        studentId,
-        publishedAt: body.status === 'published' ? new Date() : null,
+        workspaceId: body.workspaceId,
+        name: body.name,
+        slug,
+        description: body.description,
+        projectType: body.projectType,
+        deadline: deadlineDate,
+        repoUrl: body.repoUrl || '',
+        members: {
+          create: { userId, role: 'lead' },
+        },
       },
-      include: { media: true },
+    });
+
+    // Save requirement if provided
+    if (body.requirementsText) {
+      await prisma.requirement.create({
+        data: {
+          projectId: project.id,
+          title: 'Project Requirements Spec',
+          content: body.requirementsText,
+          priority: 'high',
+        },
+      });
+    }
+
+    // Trigger AI Blueprint generation
+    try {
+      const blueprintData = await analyzeProject({
+        projectName: body.name,
+        description: body.description,
+        projectType: body.projectType,
+        deadline: body.deadline,
+        requirementsText: body.requirementsText,
+      });
+
+      await prisma.projectBlueprint.create({
+        data: {
+          projectId: project.id,
+          problemStatement: blueprintData.problemStatement,
+          targetUsers: blueprintData.targetUsers,
+          functionalRequirements: blueprintData.functionalRequirements,
+          nonFunctionalRequirements: blueprintData.nonFunctionalRequirements,
+          features: blueprintData.features,
+          constraints: blueprintData.constraints,
+          evaluationCriteria: blueprintData.evaluationCriteria,
+          recommendedArchitecture: blueprintData.recommendedArchitecture,
+          recommendedTechStack: blueprintData.recommendedTechStack,
+          developmentPhases: blueprintData.developmentPhases,
+          risks: blueprintData.risks,
+          dependencies: blueprintData.dependencies,
+          status: 'draft',
+        },
+      });
+    } catch (e) {
+      app.log.error(e, 'AI Blueprint generation warning');
+    }
+
+    // Record activity
+    await prisma.activity.create({
+      data: {
+        workspaceId: body.workspaceId,
+        projectId: project.id,
+        userId,
+        action: 'created_project',
+        entityType: 'project',
+        entityId: project.id,
+        metadata: { name: project.name },
+      },
     });
 
     return reply.status(201).send({ project });
   });
 
-  app.patch('/api/projects/:id', { preHandler: anyAuthenticated }, async (request, reply) => {
+  // Approve Blueprint & Generate Constitution + Architecture + Tasks
+  app.post('/api/v1/projects/:id/approve-blueprint', { preHandler: anyAuthenticated }, async (request, reply) => {
+    const userId = request.user.id;
     const { id } = request.params as { id: string };
-    const body = projectUpdateSchema.parse(request.body);
 
-    const existing = await prisma.project.findUnique({ 
-      where: { id },
-      include: { collaborators: true }
-    });
-    if (!existing) return reply.status(404).send({ error: 'Project not found' });
+    const blueprint = await prisma.projectBlueprint.findUnique({ where: { projectId: id } });
+    if (!blueprint) return reply.status(404).send({ error: 'Blueprint not found' });
 
-    if (request.user.role === 'student') {
-      const student = await getStudentForUser(request.user.id, request.user.role);
-      const isOwner = student?.id === existing.studentId;
-      const isCollab = existing.collaborators.some(c => c.studentId === student?.id);
-      if (!isOwner && !isCollab) return reply.status(403).send({ error: 'Forbidden' });
-    }
-
-    const project = await prisma.project.update({
-      where: { id },
+    const updatedBlueprint = await prisma.projectBlueprint.update({
+      where: { projectId: id },
       data: {
-        ...body,
-        publishedAt:
-          body.status === 'published' && !existing.publishedAt ? new Date() : existing.publishedAt,
+        status: 'approved',
+        approvedAt: new Date(),
+        approvedByUserId: userId,
       },
-      include: { media: true },
     });
 
-    return { project };
-  });
-
-  app.delete('/api/projects/:id', { preHandler: anyAuthenticated }, async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const existing = await prisma.project.findUnique({ where: { id } });
-    if (!existing) return reply.status(404).send({ error: 'Project not found' });
-
-    if (request.user.role === 'student') {
-      const student = await getStudentForUser(request.user.id, request.user.role);
-      if (student?.id !== existing.studentId) return reply.status(403).send({ error: 'Forbidden' });
+    // Auto-create Project Constitution if missing
+    let constitution = await prisma.projectConstitution.findUnique({ where: { projectId: id } });
+    if (!constitution) {
+      constitution = await prisma.projectConstitution.create({
+        data: {
+          projectId: id,
+          repoStructure: 'Monorepo: apps/api (Fastify), apps/web (Next.js 14), prisma (Schemas)',
+          namingConventions: 'camelCase for variables, PascalCase for components, snake_case for DB columns',
+          codingConventions: 'Strict TypeScript. Zod schemas for all backend APIs.',
+          apiConventions: 'RESTful URLs prefixed with /api/v1. Standard payload format.',
+          databaseConventions: 'Relational PostgreSQL schema with CUID primary keys.',
+          responseFormat: '{ success: true, data: { ... } }',
+          errorFormat: '{ success: false, error: "message" }',
+          gitBranchStrategy: 'feature/<feature-name> branches off main.',
+          commitConventions: 'Conventional Commits format: feat: ..., fix: ..., docs: ...',
+          envConventions: 'Store all secret keys in .env. Never expose secrets to web client.',
+          testingRules: 'Typecheck and contract validation mandatory before merge.',
+          documentationRules: 'Keep README.md updated with setup specs.',
+        },
+      });
     }
 
-    await prisma.project.delete({ where: { id } });
-    return reply.status(204).send();
-  });
-
-  app.post('/api/projects/:id/media', { preHandler: anyAuthenticated }, async (request, reply) => {
-    const { id } = request.params as { id: string };
-    const body = mediaCreateSchema.parse(request.body);
-
-    const existing = await prisma.project.findUnique({ where: { id } });
-    if (!existing) return reply.status(404).send({ error: 'Project not found' });
-
-    if (request.user.role === 'student') {
-      const student = await getStudentForUser(request.user.id, request.user.role);
-      if (student?.id !== existing.studentId) return reply.status(403).send({ error: 'Forbidden' });
-    }
-
-    const media = await prisma.projectMedia.create({
-      data: { ...body, projectId: id },
+    await prisma.activity.create({
+      data: {
+        workspaceId: updatedBlueprint.projectId,
+        projectId: id,
+        userId,
+        action: 'approved_blueprint',
+        entityType: 'blueprint',
+        metadata: { version: updatedBlueprint.version },
+      },
     });
 
-    return reply.status(201).send({ media });
+    return { success: true, blueprint: updatedBlueprint, constitution };
   });
 
-  app.delete('/api/projects/:projectId/media/:mediaId', { preHandler: anyAuthenticated }, async (request, reply) => {
-    const { projectId, mediaId } = request.params as { projectId: string; mediaId: string };
+  // Integration Health Check Score Calculation
+  app.get('/api/v1/projects/:id/integration-health', { preHandler: anyAuthenticated }, async (request) => {
+    const { id } = request.params as { id: string };
 
-    const existing = await prisma.project.findUnique({ where: { id: projectId } });
-    if (!existing) return reply.status(404).send({ error: 'Project not found' });
+    const contracts = await prisma.apiContract.findMany({ where: { projectId: id } });
+    const tasks = await prisma.task.findMany({ where: { projectId: id } });
+    const dbModels = await prisma.databaseModel.findMany({ where: { projectId: id } });
 
-    if (request.user.role === 'student') {
-      const student = await getStudentForUser(request.user.id, request.user.role);
-      if (student?.id !== existing.studentId) return reply.status(403).send({ error: 'Forbidden' });
+    const draftContracts = contracts.filter((c) => c.status === 'draft' || c.status === 'breaking');
+    const blockedTasks = tasks.filter((t) => t.status === 'blocked');
+    const doneTasks = tasks.filter((t) => t.status === 'done');
+
+    let score = 100;
+    if (draftContracts.length > 0) score -= draftContracts.length * 5;
+    if (blockedTasks.length > 0) score -= blockedTasks.length * 8;
+    if (tasks.length > 0 && doneTasks.length === 0) score -= 10;
+
+    score = Math.max(20, Math.min(100, score));
+
+    const issues: any[] = [];
+    if (draftContracts.length > 0) {
+      issues.push({
+        severity: 'warning',
+        title: 'Unapproved API Contracts',
+        description: `${draftContracts.length} API contract(s) are in draft or breaking status.`,
+      });
+    }
+    if (blockedTasks.length > 0) {
+      issues.push({
+        severity: 'critical',
+        title: 'Blocked Task Dependencies',
+        description: `${blockedTasks.length} developer task(s) are currently blocked by dependencies.`,
+      });
     }
 
-    await prisma.projectMedia.delete({ where: { id: mediaId } });
-    return reply.status(204).send();
+    const check = await prisma.integrationCheck.create({
+      data: {
+        projectId: id,
+        score,
+        statusSummary: {
+          contractsTotal: contracts.length,
+          tasksCompleted: `${doneTasks.length} / ${tasks.length}`,
+          blockedTasksCount: blockedTasks.length,
+          dbModelsCount: dbModels.length,
+        },
+        issues,
+      },
+    });
+
+    return { integrationHealth: check };
   });
 }

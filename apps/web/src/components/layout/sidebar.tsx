@@ -1,176 +1,143 @@
 'use client';
 
+import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { cn } from '@/lib/utils';
 import {
   LayoutDashboard,
-  Users,
-  FolderKanban,
-  FileText,
-  Award,
-  LogOut,
-  Menu,
-  X,
-  Settings,
+  ListTodo,
+  CheckSquare,
+  Network,
+  FileCode2,
   BookOpen,
-  HelpCircle,
-  CreditCard,
-  ChevronLeft,
-  ChevronRight,
-  Globe
+  Activity,
+  FolderKanban,
+  Users,
+  Sparkles,
 } from 'lucide-react';
-import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { useAuth } from '@/contexts/auth-context';
-import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
 
-const navItems = {
-  admin: [
-    { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-    { href: '/dashboard/students', label: 'Students', icon: Users },
-    { href: '/dashboard/mentors', label: 'Mentors', icon: FileText },
-    { href: '/dashboard/projects', label: 'Projects', icon: FolderKanban },
-    { href: '/dashboard/gallery', label: 'Gallery', icon: Globe },
-    { href: '/dashboard/badges', label: 'Badges', icon: Award },
-    { href: '/dashboard/fees', label: 'Fees & Payments', icon: CreditCard },
-  ],
-  mentor: [
-    { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-    { href: '/dashboard/students', label: 'Students', icon: Users },
-    { href: '/dashboard/projects', label: 'Projects', icon: FolderKanban },
-    { href: '/dashboard/gallery', label: 'Gallery', icon: Globe },
-    { href: '/dashboard/reports', label: 'Reports', icon: FileText },
-  ],
-  student: [
-    { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
-    { href: '/dashboard/projects', label: 'Projects', icon: FolderKanban },
-    { href: '/dashboard/journals', label: 'Journals', icon: BookOpen },
-    { href: '/dashboard/gallery', label: 'Gallery', icon: Globe },
-    { href: '/dashboard/badges', label: 'Badges', icon: Award },
-    { href: '/dashboard/portfolio', label: 'Portfolio', icon: FileText },
-  ],
-};
+interface SidebarProps {
+  workspaceSlug?: string;
+  projectId?: string;
+  projectName?: string;
+  workspaceName?: string;
+}
 
-export function Sidebar({ isCollapsed, onToggleCollapse }: { isCollapsed: boolean, onToggleCollapse: () => void }) {
-  const { user, logout } = useAuth();
+export function Sidebar({
+  workspaceSlug = 'team-phoenix',
+  projectId = 'smart-campus-mobility',
+  projectName = 'Smart Campus Mobility',
+  workspaceName = 'Team Phoenix',
+}: SidebarProps) {
   const pathname = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const baseUrl = `/workspace/${workspaceSlug}/project/${projectId}`;
 
-  if (!user) return null;
+  const workspaceNav = [
+    { name: 'Projects', href: '/workspace/team-phoenix', icon: FolderKanban },
+    { name: 'Teams', href: '/workspace/team-phoenix/teams', icon: Users },
+  ];
 
-  const items = navItems[user.role] || [];
+  const projectNav = [
+    { name: 'Overview', href: baseUrl, icon: LayoutDashboard },
+    { name: 'Plan', href: `${baseUrl}/plan`, icon: ListTodo },
+    { name: 'Work', href: `${baseUrl}/tasks`, icon: CheckSquare },
+    { name: 'Architecture', href: `${baseUrl}/architecture`, icon: Network },
+    { name: 'Contracts', href: `${baseUrl}/contracts`, icon: FileCode2 },
+    { name: 'Knowledge', href: `${baseUrl}/documents`, icon: BookOpen },
+    { name: 'Activity', href: `${baseUrl}/activity`, icon: Activity },
+  ];
 
   return (
-    <>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="fixed top-4 left-4 z-50 md:hidden bg-white/80 backdrop-blur-sm border border-charcoal-100"
-        onClick={() => setMobileOpen(!mobileOpen)}
-      >
-        {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-      </Button>
+    <aside className="w-60 bg-[#F0F4F8] border-r border-[#E1E8ED] flex flex-col h-screen sticky top-0 select-none z-30 font-sans text-sm">
+      {/* Brand Header */}
+      <div className="px-5 py-4 border-b border-[#E1E8ED] flex items-center justify-between">
+        <Link href="/" className="font-bold tracking-wider text-[#2C3E50] text-sm uppercase">
+          ALIGN
+        </Link>
+        <span className="text-[10px] font-mono text-[#4A90E2] bg-[#EBF2FC] px-1.5 py-0.5 rounded">
+          v1.0
+        </span>
+      </div>
 
-      {mobileOpen && (
-        <div className="fixed inset-0 z-40 bg-black/30 md:hidden" onClick={() => setMobileOpen(false)} />
-      )}
+      {/* Workspace Selector & Links */}
+      <div className="px-5 py-4 border-b border-[#E1E8ED] space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="font-semibold text-[#2C3E50] text-sm">{workspaceName}</span>
+          <span className="text-[10px] text-[#94A3B8] uppercase tracking-wider">Workspace</span>
+        </div>
+        <div className="space-y-0.5">
+          {workspaceNav.map((item) => (
+            <Link
+              key={item.name}
+              href={item.href}
+              className="flex items-center gap-2.5 text-[#6B7C93] hover:text-[#2C3E50] hover:bg-white/60 py-2 px-2.5 rounded-md transition-all text-[13px]"
+            >
+              <item.icon className="w-4 h-4" />
+              <span>{item.name}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
 
-      <aside
-        className={cn(
-          'fixed left-0 top-0 h-full bg-white border-r border-charcoal-100 flex flex-col z-[60] transition-all duration-300 ease-in-out md:translate-x-0',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full',
-          isCollapsed ? 'w-[88px]' : 'w-[280px]'
-        )}
-      >
-        <button 
-          onClick={onToggleCollapse}
-          className="absolute -right-3 top-8 bg-white border border-charcoal-100 rounded-full p-1.5 text-charcoal-400 hover:text-charcoal-900 shadow-sm hidden md:flex z-50 transition-transform hover:scale-110"
-        >
-          {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-        </button>
-
-        <div className={cn("mb-10 pt-8 transition-all overflow-hidden", isCollapsed ? "px-0 flex justify-center" : "px-6")}>
-          {isCollapsed ? (
-            <h1 className="font-heading text-title-lg font-bold text-charcoal-900">M<span className="text-accent">P</span></h1>
-          ) : (
-            <div className="whitespace-nowrap">
-              <h1 className="font-heading text-headline-md font-bold text-charcoal-900">Make<span className="text-accent">Place</span></h1>
-              <p className="font-sans text-label-sm text-charcoal-400 capitalize mt-1">{user.role} Dashboard</p>
-            </div>
-          )}
+      {/* Project Navigation */}
+      <div className="px-5 py-4 flex-1 overflow-y-auto space-y-3">
+        <div className="text-[10px] font-semibold text-[#94A3B8] uppercase tracking-wider truncate">
+          {projectName}
         </div>
 
-        <nav className="flex-1 space-y-1 px-3">
-          {items.map((item) => {
-            const Icon = item.icon;
-            const active = item.href === '/dashboard' 
-              ? pathname === '/dashboard'
-              : pathname === item.href || pathname.startsWith(item.href + '/');
-            
+        <nav className="space-y-0.5">
+          {projectNav.map((item) => {
+            const isActive =
+              item.href === baseUrl
+                ? pathname === baseUrl
+                : pathname?.startsWith(item.href);
+
             return (
               <Link
-                key={item.href}
+                key={item.name}
                 href={item.href}
-                onClick={() => setMobileOpen(false)}
-                title={isCollapsed ? item.label : undefined}
                 className={cn(
-                  'relative flex items-center py-2.5 font-sans text-label-md transition-all duration-200 rounded-lg group',
-                  isCollapsed ? 'justify-center px-0' : 'gap-3.5 px-4',
-                  active
-                    ? 'text-accent font-bold'
-                    : 'text-charcoal-400 hover:text-charcoal-900'
+                  'flex items-center gap-2.5 px-2.5 py-2 rounded-md transition-all text-[13px]',
+                  isActive
+                    ? 'bg-white text-[#2C3E50] font-semibold border-l-[3px] border-[#4A90E2] shadow-card pl-[7px]'
+                    : 'text-[#6B7C93] hover:text-[#2C3E50] hover:bg-white/60'
                 )}
               >
-                {active && (
-                  <motion.div
-                    layoutId="sidebar-active-pill"
-                    className="absolute inset-0 bg-accent/10 rounded-lg"
-                    initial={false}
-                    transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                  />
-                )}
-                {!active && (
-                  <div className="absolute inset-0 bg-charcoal-50/0 rounded-lg group-hover:bg-charcoal-50/60 transition-colors" />
-                )}
-                <Icon className={cn("relative z-10", isCollapsed ? "h-[22px] w-[22px]" : "h-[18px] w-[18px]")} />
-                {!isCollapsed && <span className="relative z-10 whitespace-nowrap">{item.label}</span>}
+                <item.icon className={cn('w-4 h-4', isActive ? 'text-[#4A90E2]' : '')} />
+                <span>{item.name}</span>
               </Link>
             );
           })}
         </nav>
+      </div>
 
-        <div className="mt-auto px-4 pb-8 space-y-1 overflow-hidden">
-          <Link 
-            href="/dashboard/settings" 
-            onClick={() => setMobileOpen(false)} 
-            title={isCollapsed ? "Settings" : undefined}
-            className={cn("flex items-center py-2.5 text-charcoal-400 hover:text-charcoal-900 transition-colors font-sans text-label-md rounded-lg", isCollapsed ? 'justify-center px-0' : 'gap-3.5 px-2')}
-          >
-            <Settings className={isCollapsed ? "h-[22px] w-[22px]" : "h-[18px] w-[18px]"} />
-            {!isCollapsed && <span className="whitespace-nowrap">Settings</span>}
-          </Link>
-          <button 
-            className={cn("flex items-center w-full py-2.5 text-charcoal-400 hover:text-charcoal-900 transition-colors font-sans text-label-md rounded-lg", isCollapsed ? 'justify-center px-0' : 'gap-3.5 px-2')} 
-            title={isCollapsed ? "Sign Out" : undefined}
-            onClick={logout}
-          >
-            <LogOut className={isCollapsed ? "h-[22px] w-[22px]" : "h-[18px] w-[18px]"} />
-            {!isCollapsed && <span className="whitespace-nowrap">Sign Out</span>}
-          </button>
+      {/* Ask Align Trigger */}
+      <div className="px-4 py-3 border-t border-[#E1E8ED]">
+        <Link
+          href={`${baseUrl}/ai-assistant`}
+          className="flex items-center justify-between text-[#4A90E2] hover:text-white hover:bg-[#4A90E2] text-[13px] font-medium py-2 px-3 rounded-lg transition-all"
+        >
+          <span className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4" />
+            Ask Align
+          </span>
+          <kbd className="text-[10px] bg-[#EBF2FC] px-1.5 py-0.5 rounded text-[#4A90E2] font-mono">
+            ⌘K
+          </kbd>
+        </Link>
+      </div>
 
-          {user.role === 'student' && (
-            <Link href="/dashboard/projects" onClick={() => setMobileOpen(false)}>
-              <button 
-                title={isCollapsed ? "Launch Project" : undefined}
-                className={cn("mt-6 w-full bg-accent text-white font-sans text-label-md rounded-xl accent-button-glow hover:brightness-110 transition-all flex items-center justify-center", isCollapsed ? 'py-3 px-0' : 'py-3 px-4')}
-              >
-                {isCollapsed ? <FolderKanban className="w-5 h-5" /> : <span className="whitespace-nowrap">Launch Project</span>}
-              </button>
-            </Link>
-          )}
+      {/* User Profile Footer */}
+      <div className="px-4 py-3 border-t border-[#E1E8ED] flex items-center gap-2.5">
+        <div className="w-8 h-8 rounded-full bg-[#4A90E2] text-white flex items-center justify-center font-semibold text-xs">
+          AC
         </div>
-      </aside>
-    </>
+        <div className="flex-1 truncate">
+          <div className="text-[13px] font-medium text-[#2C3E50] truncate">Alex Chen</div>
+          <div className="text-[11px] text-[#94A3B8] truncate">Lead Architect</div>
+        </div>
+      </div>
+    </aside>
   );
 }

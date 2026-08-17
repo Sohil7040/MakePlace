@@ -8,40 +8,78 @@ datasource db {
 }
 
 enum Role {
+  owner
   admin
-  mentor
-  student
+  member
+}
+
+enum ProjectRole {
+  lead
+  dev
+  designer
+  ai_engineer
+  member
+}
+
+enum ProjectType {
+  hackathon
+  college_project
+  startup
+  open_source
+  personal
+  other
 }
 
 enum ProjectStatus {
   draft
-  published
-}
-
-enum ProjectPhase {
-  idea
-  research
-  design
-  build
-  testing
+  active
   completed
+  archived
 }
 
-enum FeeStatus {
-  pending
-  paid
-  overdue
+enum BlueprintStatus {
+  draft
+  review
+  approved
+  archived
 }
 
-enum MediaType {
-  image
-  video
-  file
+enum TaskPriority {
+  low
+  medium
+  high
+  urgent
 }
 
-enum CommentTargetType {
-  project
-  portfolio
+enum TaskStatus {
+  backlog
+  todo
+  in_progress
+  blocked
+  review
+  done
+  cancelled
+}
+
+enum ApiContractStatus {
+  draft
+  approved
+  implemented
+  deprecated
+  breaking
+}
+
+enum DocumentStatus {
+  uploading
+  processing
+  embedded
+  failed
+}
+
+enum PRStatus {
+  open
+  merged
+  closed
 }
 
 model User {
@@ -49,209 +87,532 @@ model User {
   name         String
   email        String   @unique
   passwordHash String
-  role         Role     @default(student)
   avatar       String?
+  role         Role     @default(member)
+  bio          String?
+  skills       String[] @default([])
+  experience   String?  @default("Mid-level Developer")
+  availability String?  @default("Available")
   createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  student       Student?
-  assignedStudents Student[] @relation("AssignedStudents")
-  reports       Report[]  @relation("MentorReports")
-  badgeAwards   BadgeAward[] @relation("AwardedBy")
-  comments      Comment[]
+  workspaceMembers WorkspaceMember[]
+  projectMembers   ProjectMember[]
+  tasksAssigned    Task[]            @relation("AssignedTasks")
+  tasksCreated     Task[]            @relation("CreatedTasks")
+  decisions        ProjectDecision[]
+  apiContracts     ApiContract[]
+  activities       Activity[]
+  notifications    Notification[]
+  aiConversations  AiConversation[]
 }
 
-model Student {
-  id        String   @id @default(cuid())
-  userId    String?  @unique
-  fullName  String
-  age       Int
-  contact   String
-  email     String
-  photo     String?
-  programId String
-  studioId  String
-  mentorId  String?
-  parentPortalSlug String? @unique
-  xp        Int      @default(0)
-  createdAt DateTime @default(now())
+model Workspace {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  user        User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
-  mentor      User?         @relation("AssignedStudents", fields: [mentorId], references: [id])
-  program     Program       @relation(fields: [programId], references: [id])
-  studio      Studio        @relation(fields: [studioId], references: [id])
-  projects    Project[]
-  portfolio   Portfolio?
-  reports     Report[]
-  badgeAwards BadgeAward[]
-  fees        Fee[]
-  journals    DesignJournal[]
-  sparks      Spark[]
-  collaborations ProjectCollaborator[]
+  members       WorkspaceMember[]
+  teams         Team[]
+  projects      Project[]
+  activities    Activity[]
+  documents     Document[]
+  notifications Notification[]
 }
 
-model Program {
-  id          String    @id @default(cuid())
+model WorkspaceMember {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        Role     @default(member)
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([workspaceId])
+  @@index([userId])
+}
+
+model Team {
+  id          String   @id @default(cuid())
+  workspaceId String
   name        String
   description String?
+  createdAt   DateTime @default(now())
 
-  students Student[]
-}
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  projects  Project[]
 
-model Studio {
-  id   String @id @default(cuid())
-  name String
-
-  students Student[]
+  @@index([workspaceId])
 }
 
 model Project {
   id          String        @id @default(cuid())
-  studentId   String
-  title       String
+  workspaceId String
+  teamId      String?
+  name        String
+  slug        String
   description String        @default("")
-  tags        String[]      @default([])
-  status      ProjectStatus @default(draft)
-  phase       ProjectPhase  @default(idea)
-  publishedAt DateTime?
+  projectType ProjectType   @default(hackathon)
+  status      ProjectStatus @default(active)
+  deadline    DateTime?
+  repoUrl     String?
   createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
-  student  Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  media    ProjectMedia[]
-  tasks         ProjectTask[]
-  journals      DesignJournal[]
-  sparks        Spark[]
-  collaborators ProjectCollaborator[]
+  workspace              Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  team                   Team?                   @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  members                ProjectMember[]
+  requirements           Requirement[]
+  documents              Document[]
+  blueprint              ProjectBlueprint?
+  features               Feature[]
+  milestones             Milestone[]
+  tasks                  Task[]
+  decisions              ProjectDecision[]
+  constitution           ProjectConstitution?
+  apiContracts           ApiContract[]
+  databaseModels         DatabaseModel[]
+  architectureComponents ArchitectureComponent[]
+  architectureConnections ArchitectureConnection[]
+  activities             Activity[]
+  notifications          Notification[]
+  conversations          AiConversation[]
+  gitRepositories        GitRepository[]
+  pullRequests           PullRequest[]
+  integrationChecks      IntegrationCheck[]
+  integrations           ProjectIntegration[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId])
+  @@index([teamId])
+  @@index([status])
 }
 
-model ProjectCollaborator {
-  id        String   @id @default(cuid())
+model ProjectMember {
+  id        String      @id @default(cuid())
   projectId String
-  studentId String
-  role      String   @default("member")
-  createdAt DateTime @default(now())
-
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
-
-  @@unique([projectId, studentId])
-}
-
-model ProjectMedia {
-  id        String    @id @default(cuid())
-  projectId String
-  type      MediaType
-  url       String
-  caption   String?
+  userId    String
+  role      ProjectRole @default(dev)
+  createdAt DateTime    @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([projectId])
+  @@index([userId])
 }
 
-model Portfolio {
-  id              String    @id @default(cuid())
-  studentId       String    @unique
-  content         Json?
-  conversation    Json?     @default("[]")
-  publicSlug      String    @unique
-  published       Boolean   @default(false)
-  theme           String    @default("minimalist")
-  publishedAt     DateTime?
-  lastGeneratedAt DateTime?
+model Requirement {
+  id        String   @id @default(cuid())
+  projectId String
+  title     String
+  content   String
+  priority  String   @default("medium") // high, medium, low
+  status    String   @default("active") // active, implemented, deprecated
+  createdAt DateTime @default(now())
 
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Task[]
+
+  @@index([projectId])
 }
 
-model Report {
-  id           String   @id @default(cuid())
-  studentId    String
-  mentorId     String
-  content      String
-  weekOf       DateTime
-  sentToParent Boolean  @default(false)
-  createdAt    DateTime @default(now())
+model Document {
+  id            String         @id @default(cuid())
+  workspaceId   String
+  projectId     String
+  title         String
+  fileUrl       String
+  fileType      String         @default("text/plain")
+  extractedText String?
+  chunkCount    Int            @default(0)
+  status        DocumentStatus @default(uploading)
+  createdAt     DateTime       @default(now())
 
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  mentor  User    @relation("MentorReports", fields: [mentorId], references: [id])
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project   Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  chunks    DocumentChunk[]
+
+  @@index([workspaceId])
+  @@index([projectId])
 }
 
-model Badge {
-  id             String  @id @default(cuid())
-  name           String
-  description    String
-  icon           String
-  category       String
+model DocumentChunk {
+  id          String   @id @default(cuid())
+  documentId  String
+  projectId   String
+  workspaceId String
+  content     String
+  chunkIndex  Int
+  embedding   Float[]
+  createdAt   DateTime @default(now())
 
-  awards       BadgeAward[]
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+  @@index([projectId])
+  @@index([workspaceId])
 }
 
-model BadgeAward {
-  id         String   @id @default(cuid())
-  studentId  String
-  badgeId    String
-  awardedBy  String
-  awardedAt  DateTime @default(now())
-  note       String?
+model ProjectBlueprint {
+  id                      String          @id @default(cuid())
+  projectId               String          @unique
+  problemStatement        String
+  targetUsers             String
+  functionalRequirements  Json
+  nonFunctionalRequirements Json
+  features                Json
+  constraints             Json
+  evaluationCriteria      Json
+  recommendedArchitecture Json
+  recommendedTechStack    Json
+  developmentPhases       Json
+  risks                   Json
+  dependencies            Json
+  status                  BlueprintStatus @default(draft)
+  version                 Int             @default(1)
+  approvedAt              DateTime?
+  approvedByUserId        String?
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
 
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  badge   Badge   @relation(fields: [badgeId], references: [id])
-  mentor  User    @relation("AwardedBy", fields: [awardedBy], references: [id])
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
 }
 
-model Comment {
-  id         String            @id @default(cuid())
-  authorId   String
-  targetType CommentTargetType
-  targetId   String
-  content    String
-  createdAt  DateTime          @default(now())
-
-  author User @relation(fields: [authorId], references: [id])
-}
-
-model Fee {
-  id          String    @id @default(cuid())
-  studentId   String
-  amount      Float
-  description String
-  dueDate     DateTime
-  status      FeeStatus @default(pending)
-  paidAt      DateTime?
-  createdAt   DateTime  @default(now())
-
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
-}
-
-model ProjectTask {
+model Feature {
   id          String   @id @default(cuid())
   projectId   String
   title       String
-  status      String   @default("todo") // todo, in_progress, done
-  order       Float    @default(0)
+  description String
+  category    String   @default("mvp") // mvp, important, nice_to_have, future
+  status      String   @default("todo")
   createdAt   DateTime @default(now())
 
-  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Task[]
+
+  @@index([projectId])
 }
 
-model DesignJournal {
+model Milestone {
+  id          String    @id @default(cuid())
+  projectId   String
+  title       String
+  description String
+  dueDate     DateTime?
+  status      String    @default("pending")
+  createdAt   DateTime  @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+model Task {
+  id                 String       @id @default(cuid())
+  projectId          String
+  featureId          String?
+  requirementId      String?
+  relatedApiId       String?
+  relatedModelId     String?
+  title              String
+  description        String       @default("")
+  ownerId            String?
+  priority           TaskPriority @default(medium)
+  status             TaskStatus   @default(todo)
+  estimate           String?
+  deadline           DateTime?
+  acceptanceCriteria String[]     @default([])
+  suggestedBranch    String?
+  createdByUserId    String
+  isAiGenerated      Boolean      @default(false)
+  order              Float        @default(0)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  feature        Feature?        @relation(fields: [featureId], references: [id], onDelete: SetNull)
+  requirement    Requirement?    @relation(fields: [requirementId], references: [id], onDelete: SetNull)
+  relatedApi     ApiContract?    @relation(fields: [relatedApiId], references: [id], onDelete: SetNull)
+  relatedModel   DatabaseModel?  @relation(fields: [relatedModelId], references: [id], onDelete: SetNull)
+  owner          User?           @relation("AssignedTasks", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdBy      User            @relation("CreatedTasks", fields: [createdByUserId], references: [id])
+  dependencies   TaskDependency[] @relation("TaskDependencies")
+  dependentOn    TaskDependency[] @relation("DependentTasks")
+  pullRequests   PullRequest[]
+
+  @@index([projectId])
+  @@index([ownerId])
+  @@index([status])
+  @@index([priority])
+}
+
+model TaskDependency {
+  id              String   @id @default(cuid())
+  taskId          String
+  dependsOnTaskId String
+  createdAt       DateTime @default(now())
+
+  task          Task @relation("TaskDependencies", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOnTask Task @relation("DependentTasks", fields: [dependsOnTaskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, dependsOnTaskId])
+  @@index([taskId])
+  @@index([dependsOnTaskId])
+}
+
+model ProjectDecision {
+  id                  String   @id @default(cuid())
+  projectId           String
+  authorId            String
+  title               String
+  decision            String
+  reason              String
+  alternatives        String
+  relatedFeatures     String[] @default([])
+  relatedArchitecture String[] @default([])
+  createdAt           DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author  User    @relation(fields: [authorId], references: [id])
+
+  @@index([projectId])
+  @@index([authorId])
+}
+
+model ProjectConstitution {
+  id                 String   @id @default(cuid())
+  projectId          String   @unique
+  repoStructure      String
+  namingConventions  String
+  codingConventions  String
+  apiConventions     String
+  databaseConventions String
+  responseFormat     String
+  errorFormat        String
+  gitBranchStrategy  String
+  commitConventions  String
+  envConventions     String
+  testingRules       String
+  documentationRules String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+model ApiContract {
+  id            String            @id @default(cuid())
+  projectId     String
+  ownerId       String?
+  method        String            @default("GET")
+  path          String
+  description   String
+  requestSchema Json?
+  responseSchema Json?
+  authRequired  Boolean           @default(true)
+  status        ApiContractStatus @default(draft)
+  version       String            @default("1.0.0")
+  lastChangedAt DateTime          @default(now())
+  createdAt     DateTime          @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  owner   User?   @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  tasks   Task[]
+
+  @@index([projectId])
+}
+
+model DatabaseModel {
   id          String   @id @default(cuid())
-  studentId   String
-  projectId   String?  // Optional for standalone journals
-  title       String   @default("New Journal")
-  canvasData  Json?    
+  projectId   String
+  name        String
+  description String
+  fields      Json
+  relations   Json?
+  status      String   @default("active")
   createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
 
-  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  project     Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Task[]
+
+  @@index([projectId])
 }
 
-model Spark {
+model ArchitectureComponent {
+  id          String   @id @default(cuid())
+  projectId   String
+  name        String
+  type        String   @default("service") // frontend, backend, database, cache, auth, service, third_party
+  description String
+  techStack   String
+  createdAt   DateTime @default(now())
+
+  project           Project                  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sourceConnections ArchitectureConnection[] @relation("SourceComponent")
+  targetConnections ArchitectureConnection[] @relation("TargetComponent")
+
+  @@index([projectId])
+}
+
+model ArchitectureConnection {
+  id                String  @id @default(cuid())
+  projectId         String
+  sourceComponentId String
+  targetComponentId String
+  label             String?
+  protocol          String? @default("HTTP/JSON")
+  createdAt         DateTime @default(now())
+
+  project         Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sourceComponent ArchitectureComponent @relation("SourceComponent", fields: [sourceComponentId], references: [id], onDelete: Cascade)
+  targetComponent ArchitectureComponent @relation("TargetComponent", fields: [targetComponentId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([sourceComponentId])
+  @@index([targetComponentId])
+}
+
+model Activity {
+  id          String   @id @default(cuid())
+  workspaceId String
+  projectId   String?
+  userId      String?
+  action      String
+  entityType  String
+  entityId    String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project   Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId])
+  @@index([projectId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  workspaceId String?
+  projectId   String?
+  title       String
+  message     String
+  type        String   @default("info") // info, warning, breaking_change, assignment, mention
+  read        Boolean  @default(false)
+  linkUrl     String?
+  createdAt   DateTime @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project   Project?   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([workspaceId])
+  @@index([projectId])
+}
+
+model AiConversation {
   id        String   @id @default(cuid())
-  studentId String
   projectId String
+  userId    String
+  title     String   @default("AI Discussion")
   createdAt DateTime @default(now())
 
-  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project  Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages AiMessage[]
 
-  @@unique([studentId, projectId])
+  @@index([projectId])
+  @@index([userId])
+}
+
+model AiMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  role           String   @default("user") // user, assistant, system
+  content        String
+  sources        Json?
+  createdAt      DateTime @default(now())
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+}
+
+model GitRepository {
+  id          String   @id @default(cuid())
+  projectId   String
+  repoName    String
+  repoUrl     String
+  provider    String   @default("github")
+  connectedAt DateTime @default(now())
+
+  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  pullRequests PullRequest[]
+
+  @@index([projectId])
+}
+
+model PullRequest {
+  id              String   @id @default(cuid())
+  projectId       String
+  gitRepoId       String
+  prNumber        Int
+  title           String
+  author          String
+  branch          String
+  targetBranch    String   @default("main")
+  status          PRStatus @default(open)
+  linkedTaskId    String?
+  aiReviewSummary Json?
+  createdAt       DateTime @default(now())
+
+  project    Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  gitRepo    GitRepository @relation(fields: [gitRepoId], references: [id], onDelete: Cascade)
+  linkedTask Task?         @relation(fields: [linkedTaskId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([gitRepoId])
+  @@index([linkedTaskId])
+}
+
+model IntegrationCheck {
+  id            String   @id @default(cuid())
+  projectId     String
+  score         Int      @default(100)
+  statusSummary Json
+  issues        Json
+  ranAt         DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+model ProjectIntegration {
+  id        String   @id @default(cuid())
+  projectId String
+  provider  String   @default("github")
+  config    Json
+  isEnabled Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
 }

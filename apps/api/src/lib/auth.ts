@@ -28,12 +28,11 @@ export function requireRoles(...roles: Role[]) {
     if (reply.sent) return;
 
     const user = request.user;
-    if (!roles.includes(user.role)) {
+    if (roles.length > 0 && !roles.includes(user.role)) {
       return reply.status(403).send({ error: 'Forbidden' });
     }
   };
 }
 
-export const adminOnly = requireRoles('admin');
-export const mentorOrAdmin = requireRoles('admin', 'mentor');
-export const anyAuthenticated = requireRoles('admin', 'mentor', 'student');
+export const adminOnly = requireRoles('admin', 'owner');
+export const anyAuthenticated = authenticate;

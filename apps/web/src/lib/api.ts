@@ -1,6 +1,12 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
-export type Role = 'admin' | 'mentor' | 'student';
+export type Role = 'owner' | 'admin' | 'member';
+export type ProjectRole = 'lead' | 'dev' | 'designer' | 'ai_engineer' | 'member';
+export type ProjectType = 'hackathon' | 'college_project' | 'startup' | 'open_source' | 'personal' | 'other';
+export type ProjectStatus = 'draft' | 'active' | 'completed' | 'archived';
+export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
+export type TaskStatus = 'backlog' | 'todo' | 'in_progress' | 'blocked' | 'review' | 'done' | 'cancelled';
+export type ApiContractStatus = 'draft' | 'approved' | 'implemented' | 'deprecated' | 'breaking';
 
 export interface User {
   id: string;
@@ -8,147 +14,216 @@ export interface User {
   email: string;
   role: Role;
   avatar?: string | null;
+  bio?: string | null;
+  skills?: string[];
+  experience?: string | null;
+  availability?: string | null;
 }
 
-export interface Student {
+export interface Workspace {
   id: string;
-  userId?: string | null;
-  fullName: string;
-  age: number;
-  contact: string;
-  email: string;
-  photo?: string | null;
-  programId: string;
-  studioId: string;
-  mentorId?: string | null;
-  xp: number;
+  name: string;
+  slug: string;
+  description?: string | null;
   createdAt: string;
-  program?: { id: string; name: string; description?: string };
-  studio?: { id: string; name: string };
-  portfolio?: Portfolio;
   projects?: Project[];
-  badgeAwards?: BadgeAward[];
-  mentor?: { name: string };
-  reports?: Report[];
+  members?: Array<{ id: string; role: Role; user: User }>;
+  _count?: { projects: number; members: number };
 }
 
-export interface Program {
+export interface ProjectBlueprint {
   id: string;
-  name: string;
-  description?: string;
+  projectId: string;
+  problemStatement: string;
+  targetUsers: string;
+  functionalRequirements: string[];
+  nonFunctionalRequirements: string[];
+  features: Array<{ name?: string; title?: string; description?: string; category: string; owner?: string; status?: string }>;
+  constraints: string[];
+  evaluationCriteria: string[];
+  recommendedArchitecture: {
+    frontend?: string;
+    backend?: string;
+    database?: string;
+    ai?: string;
+    storage?: string;
+  };
+  recommendedTechStack: Array<{ technology: string; reason: string; advantages?: string; disadvantages?: string; confidence?: number }>;
+  developmentPhases: Array<{ phase: string; title: string; duration: string; deliverables?: string[] }>;
+  risks: string[];
+  dependencies: string[];
+  status: 'draft' | 'review' | 'approved' | 'archived';
+  version: number;
+  approvedAt?: string | null;
 }
 
-export interface Studio {
+export interface ProjectConstitution {
   id: string;
+  projectId: string;
+  repoStructure: string;
+  namingConventions: string;
+  codingConventions: string;
+  apiConventions: string;
+  databaseConventions: string;
+  responseFormat: string;
+  errorFormat: string;
+  gitBranchStrategy: string;
+  commitConventions: string;
+  envConventions: string;
+  testingRules: string;
+  documentationRules: string;
+}
+
+export interface Requirement {
+  id: string;
+  projectId: string;
+  title: string;
+  content: string;
+  priority: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface Document {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  title: string;
+  fileUrl: string;
+  fileType: string;
+  extractedText?: string | null;
+  chunkCount: number;
+  status: 'uploading' | 'processing' | 'embedded' | 'failed';
+  createdAt: string;
+}
+
+export interface Task {
+  id: string;
+  projectId: string;
+  title: string;
+  description: string;
+  ownerId?: string | null;
+  priority: TaskPriority;
+  status: TaskStatus;
+  estimate?: string | null;
+  acceptanceCriteria: string[];
+  suggestedBranch?: string | null;
+  isAiGenerated: boolean;
+  order: number;
+  createdAt: string;
+  owner?: User | null;
+  dependencies?: Array<{ id: string; dependsOnTask: Task }>;
+  relatedApi?: ApiContract | null;
+}
+
+export interface ApiContract {
+  id: string;
+  projectId: string;
+  ownerId?: string | null;
+  method: string;
+  path: string;
+  description: string;
+  requestSchema?: any;
+  responseSchema?: any;
+  authRequired: boolean;
+  status: ApiContractStatus;
+  version: string;
+  lastChangedAt: string;
+  createdAt: string;
+  owner?: User | null;
+}
+
+export interface DatabaseModel {
+  id: string;
+  projectId: string;
   name: string;
+  description: string;
+  fields: Array<{ name: string; type: string; isPk?: boolean; unique?: boolean }>;
+}
+
+export interface ArchitectureComponent {
+  id: string;
+  projectId: string;
+  name: string;
+  type: string;
+  description: string;
+  techStack: string;
+  sourceConnections?: ArchitectureConnection[];
+  targetConnections?: ArchitectureConnection[];
+}
+
+export interface ArchitectureConnection {
+  id: string;
+  projectId: string;
+  sourceComponentId: string;
+  targetComponentId: string;
+  label?: string | null;
+  protocol?: string | null;
+}
+
+export interface ProjectDecision {
+  id: string;
+  projectId: string;
+  authorId: string;
+  title: string;
+  decision: string;
+  reason: string;
+  alternatives: string;
+  relatedFeatures: string[];
+  relatedArchitecture: string[];
+  createdAt: string;
+  author?: User;
+}
+
+export interface PullRequest {
+  id: string;
+  projectId: string;
+  prNumber: number;
+  title: string;
+  author: string;
+  branch: string;
+  targetBranch: string;
+  status: 'open' | 'merged' | 'closed';
+  linkedTask?: Task | null;
+  aiReviewSummary?: { score: number; alignment: string; suggestedFixes: string[] } | null;
+  createdAt: string;
+}
+
+export interface IntegrationCheck {
+  id: string;
+  projectId: string;
+  score: number;
+  statusSummary: any;
+  issues: Array<{ severity: string; title: string; description: string }>;
+  ranAt: string;
 }
 
 export interface Project {
   id: string;
-  studentId: string;
-  title: string;
-  description: string;
-  tags: string[];
-  status: 'draft' | 'published';
-  phase?: 'idea' | 'research' | 'design' | 'build' | 'testing' | 'completed';
-  publishedAt?: string | null;
-  createdAt: string;
-  media?: ProjectMedia[];
-  journals?: any[];
-  student?: { id: string; fullName: string };
-}
-
-export interface ProjectMedia {
-  id: string;
-  projectId: string;
-  type: 'image' | 'video' | 'file';
-  url: string;
-  caption?: string | null;
-}
-
-export interface PortfolioContent {
-  about: string;
-  projects: Array<{ 
-    id?: string;
-    title: string; 
-    description: string; 
-    highlights?: string[];
-    mediaUrls?: string[];
-    story?: {
-      problem: string;
-      idea: string;
-      process: string;
-      challenges: string;
-      solution: string;
-      learning: string;
-    };
-  }>;
-  skills: string[];
-  highlights: string[];
-}
-
-export interface Portfolio {
-  id: string;
-  studentId: string;
-  content?: PortfolioContent | null;
-  conversation?: Array<{ role: string; content: string }>;
-  publicSlug: string;
-  published: boolean;
-  theme: string;
-  publishedAt?: string | null;
-  lastGeneratedAt?: string | null;
-  student?: Student;
-}
-
-export interface Report {
-  id: string;
-  studentId: string;
-  mentorId: string;
-  content: string;
-  weekOf: string;
-  sentToParent: boolean;
-  mentor?: { name: string };
-}
-
-export interface Badge {
-  id: string;
+  workspaceId: string;
   name: string;
+  slug: string;
   description: string;
-  icon: string;
-  category: string;
-}
-
-export interface BadgeAward {
-  id: string;
-  studentId: string;
-  badgeId: string;
-  awardedBy: string;
-  awardedAt: string;
-  note?: string | null;
-  badge?: Badge;
-  mentor?: { name: string };
-}
-
-export interface Fee {
-  id: string;
-  studentId: string;
-  amount: number;
-  description: string;
-  dueDate: string;
-  status: 'pending' | 'paid' | 'overdue';
-  paidAt?: string | null;
+  projectType: ProjectType;
+  status: ProjectStatus;
+  deadline?: string | null;
+  repoUrl?: string | null;
   createdAt: string;
-  student?: { fullName: string; email: string; program?: { name: string } };
-}
-
-export interface Comment {
-  id: string;
-  authorId: string;
-  targetType: 'project' | 'portfolio';
-  targetId: string;
-  content: string;
-  createdAt: string;
-  author?: { id: string; name: string; role: Role };
+  workspace?: Workspace;
+  members?: Array<{ id: string; role: ProjectRole; user: User }>;
+  blueprint?: ProjectBlueprint | null;
+  constitution?: ProjectConstitution | null;
+  requirements?: Requirement[];
+  documents?: Document[];
+  tasks?: Task[];
+  apiContracts?: ApiContract[];
+  databaseModels?: DatabaseModel[];
+  architectureComponents?: ArchitectureComponent[];
+  architectureConnections?: ArchitectureConnection[];
+  decisions?: ProjectDecision[];
+  gitRepositories?: Array<{ id: string; repoName: string; repoUrl: string; pullRequests: PullRequest[] }>;
+  integrationChecks?: IntegrationCheck[];
+  _count?: { tasks: number; apiContracts: number; documents: number; decisions: number };
 }
 
 class ApiError extends Error {
@@ -170,15 +245,50 @@ export function clearToken() {
   localStorage.removeItem('token');
 }
 
+async function ensureDemoToken(): Promise<string | null> {
+  let token = getToken();
+  if (token) return token;
+  try {
+    const res = await fetch(`${API_URL}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'alex@align.dev', password: 'password123' }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.token) {
+        setToken(data.token);
+        return data.token;
+      }
+    }
+  } catch (err) {
+    console.warn('Auto demo login failed:', err);
+  }
+  return null;
+}
+
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();
+  let token = getToken();
+  if (!token && !path.includes('/auth/login')) {
+    token = await ensureDemoToken();
+  }
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(`${API_URL}${path}`, { ...options, headers });
+  let res = await fetch(`${API_URL}${path}`, { ...options, headers });
+
+  if (res.status === 401 && !path.includes('/auth/login')) {
+    clearToken();
+    token = await ensureDemoToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+      res = await fetch(`${API_URL}${path}`, { ...options, headers });
+    }
+  }
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
@@ -191,198 +301,142 @@ async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const authApi = {
   login: (email: string, password: string) =>
-    api<{ token: string; user: User }>('/api/auth/login', {
+    api<{ token: string; user: User }>('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }),
   register: (data: { name: string; email: string; password: string; role?: Role }) =>
-    api<{ token: string; user: User }>('/api/auth/register', {
+    api<{ token: string; user: User }>('/api/v1/auth/register', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  me: () => api<{ user: User & { student?: Student } }>('/api/auth/me'),
-  updatePassword: (data: { currentPassword: string; newPassword: string }) =>
-    api<{ success: boolean }>('/api/auth/password', { method: 'PATCH', body: JSON.stringify(data) }),
+  me: () => api<{ user: User & { workspaceMembers?: any[] } }>('/api/v1/auth/me'),
 };
 
-export const studentsApi = {
-  list: () => api<{ students: Student[] }>('/api/students'),
-  get: (id: string) => api<{ student: Student }>(`/api/students/${id}`),
-  me: () => api<{ student: Student }>('/api/students/me'),
-  create: (data: Partial<Student>) =>
-    api<{ student: Student }>('/api/students', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: Partial<Student>) =>
-    api<{ student: Student }>(`/api/students/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-  delete: (id: string) => api<void>(`/api/students/${id}`, { method: 'DELETE' }),
-};
-
-export const programsApi = {
-  list: () => api<{ programs: Program[] }>('/api/programs'),
-};
-
-export const studiosApi = {
-  list: () => api<{ studios: Studio[] }>('/api/studios'),
+export const workspacesApi = {
+  list: () => api<{ workspaces: Workspace[] }>('/api/v1/workspaces'),
+  get: (idOrSlug: string) => api<{ workspace: Workspace }>(`/api/v1/workspaces/${idOrSlug}`),
+  create: (data: { name: string; slug: string; description?: string }) =>
+    api<{ workspace: Workspace }>('/api/v1/workspaces', { method: 'POST', body: JSON.stringify(data) }),
 };
 
 export const projectsApi = {
-  list: () => api<{ projects: Project[] }>('/api/projects'),
-  explore: () => api<{ projects: (Project & { _count: { sparks: number } })[] }>('/api/projects/explore'),
-  get: (id: string) => api<{ project: Project }>(`/api/projects/${id}`),
-  listByStudent: (studentId: string) =>
-    api<{ projects: Project[] }>(`/api/students/${studentId}/projects`),
-  create: (studentId: string, data: Partial<Project>) =>
-    api<{ project: Project }>(`/api/students/${studentId}/projects`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-  update: (id: string, data: Partial<Project>) =>
-    api<{ project: Project }>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-  delete: (id: string) => api<void>(`/api/projects/${id}`, { method: 'DELETE' }),
-  addMedia: (projectId: string, data: { type: string; url: string; caption?: string }) =>
-    api<{ media: ProjectMedia }>(`/api/projects/${projectId}/media`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-  deleteMedia: (projectId: string, mediaId: string) =>
-    api<void>(`/api/projects/${projectId}/media/${mediaId}`, { method: 'DELETE' }),
-  spark: (projectId: string) =>
-    api<{ success: boolean; sparked: boolean }>(`/api/projects/${projectId}/spark`, { method: 'POST', body: JSON.stringify({}) }),
-  getCollaborators: (id: string) => 
-    api<{ collaborators: any[] }>(`/api/projects/${id}/collaborators`),
-  addCollaborator: (id: string, studentId: string) => 
-    api<{ collaborator: any }>(`/api/projects/${id}/collaborators`, { method: 'POST', body: JSON.stringify({ studentId }) }),
-  removeCollaborator: (id: string, collaboratorId: string) => 
-    api<void>(`/api/projects/${id}/collaborators/${collaboratorId}`, { method: 'DELETE' }),
-};
-
-export const portfolioApi = {
-  getPublic: (slug: string) => api<{ portfolio: Portfolio }>(`/api/portfolio/public/${slug}`),
-  get: (studentId: string) => api<{ portfolio: Portfolio }>(`/api/students/${studentId}/portfolio`),
-  generate: (studentId: string) =>
-    api<{ portfolio: Portfolio }>(`/api/students/${studentId}/portfolio/generate`, { method: 'POST', body: JSON.stringify({}) }),
-  chat: (studentId: string, message: string) =>
-    api<{ portfolio: Portfolio }>(`/api/students/${studentId}/portfolio/chat`, {
-      method: 'POST',
-      body: JSON.stringify({ message }),
-    }),
-  publish: (studentId: string, published: boolean) =>
-    api<{ portfolio: Portfolio }>(`/api/students/${studentId}/portfolio/publish`, {
-      method: 'PATCH',
-      body: JSON.stringify({ published }),
-    }),
-  updateTheme: (studentId: string, theme: string) =>
-    api<{ portfolio: Portfolio }>(`/api/students/${studentId}/portfolio/theme`, {
-      method: 'PATCH',
-      body: JSON.stringify({ theme }),
-    }),
-};
-
-export const aiApi = {
-  scrapYard: (parts: string) =>
-    api<{ ideas: string }>('/api/ai/scrap-yard', {
-      method: 'POST',
-      body: JSON.stringify({ parts }),
-    }),
-};
-
-export const mentorApi = {
-  listMentors: () => api<{ mentors: User[] }>('/api/mentors'),
-  createMentor: (data: { name: string; email: string }) =>
-    api<{ mentor: User }>('/api/mentors', { method: 'POST', body: JSON.stringify(data) }),
-  deleteMentor: (id: string) => api<void>(`/api/mentors/${id}`, { method: 'DELETE', body: JSON.stringify({}) }),
-  getReports: (studentId: string) => api<{ reports: Report[] }>(`/api/students/${studentId}/reports`),
-  createReport: (studentId: string, data: { content: string; weekOf: string; sentToParent?: boolean }) =>
-    api<{ report: Report }>(`/api/students/${studentId}/reports`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-  updateReport: (id: string, data: Partial<{ content: string; weekOf: string; sentToParent: boolean }>) =>
-    api<{ report: Report }>(`/api/reports/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-  getBadges: () => api<{ badges: Badge[] }>('/api/badges'),
-  awardBadge: (studentId: string, data: { badgeId: string; note?: string }) =>
-    api<{ award: BadgeAward }>(`/api/students/${studentId}/badges`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
-  getComments: (targetType: string, targetId: string) =>
-    api<{ comments: Comment[] }>(`/api/comments?targetType=${targetType}&targetId=${targetId}`),
-  createComment: (data: { targetType: string; targetId: string; content: string }) =>
-    api<{ comment: Comment }>('/api/comments', { method: 'POST', body: JSON.stringify(data) }),
-  createBadge: (data: Partial<Badge>) =>
-    api<{ badge: Badge }>('/api/badges', { method: 'POST', body: JSON.stringify(data) }),
-};
-
-export const feesApi = {
-  list: () => api<{ fees: Fee[] }>('/api/fees'),
-  create: (data: { studentId: string; amount: number; description: string; dueDate: string }) =>
-    api<{ fee: Fee }>('/api/fees', { method: 'POST', body: JSON.stringify(data) }),
-  updateStatus: (id: string, status: 'pending' | 'paid' | 'overdue') =>
-    api<{ fee: Fee }>(`/api/fees/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  listByWorkspace: (workspaceId: string) =>
+    api<{ projects: Project[] }>(`/api/v1/workspaces/${workspaceId}/projects`),
+  get: (id: string) => api<{ project: Project }>(`/api/v1/projects/${id}`),
+  create: (data: {
+    workspaceId: string;
+    name: string;
+    description: string;
+    projectType?: ProjectType;
+    deadline?: string;
+    repoUrl?: string;
+    requirementsText?: string;
+  }) => api<{ project: Project }>('/api/v1/projects', { method: 'POST', body: JSON.stringify(data) }),
+  approveBlueprint: (projectId: string) =>
+    api<{ success: boolean; blueprint: ProjectBlueprint; constitution: ProjectConstitution }>(
+      `/api/v1/projects/${projectId}/approve-blueprint`,
+      { method: 'POST', body: JSON.stringify({}) }
+    ),
+  getIntegrationHealth: (projectId: string) =>
+    api<{ integrationHealth: IntegrationCheck }>(`/api/v1/projects/${projectId}/integration-health`),
 };
 
 export const tasksApi = {
-  listByProject: (projectId: string) => api<any[]>(`/api/projects/${projectId}/tasks`),
-  create: (projectId: string, data: { title: string; status: string }) =>
-    api<any>(`/api/projects/${projectId}/tasks`, { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: any) =>
-    api<any>(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-  delete: (id: string) => api<{ success: boolean }>(`/api/tasks/${id}`, { method: 'DELETE' }),
+  listByProject: (projectId: string) => api<{ tasks: Task[] }>(`/api/v1/projects/${projectId}/tasks`),
+  create: (data: Partial<Task> & { projectId: string; title: string }) =>
+    api<{ task: Task }>('/api/v1/tasks', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: Partial<Task>) =>
+    api<{ task: Task }>(`/api/v1/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  delete: (id: string) => api<{ success: boolean }>(`/api/v1/tasks/${id}`, { method: 'DELETE' }),
+  generateTasks: (projectId: string) =>
+    api<{ tasks: Task[] }>(`/api/v1/projects/${projectId}/generate-tasks`, { method: 'POST', body: JSON.stringify({}) }),
+  getWorkPrompt: (taskId: string) =>
+    api<{ taskId: string; title: string; workPrompt: string }>(`/api/v1/tasks/${taskId}/work-prompt`),
 };
 
-export const journalsApi = {
-  listByStudent: (studentId: string, projectId?: string) => {
-    const qs = projectId ? `?projectId=${projectId}` : '';
-    return api<any[]>(`/api/students/${studentId}/journals${qs}`);
-  },
-  create: (studentId: string, data: { title: string; projectId?: string; canvasData?: any }) =>
-    api<any>(`/api/students/${studentId}/journals`, { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: any) =>
-    api<any>(`/api/journals/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-  delete: (id: string) => api<{ success: boolean }>(`/api/journals/${id}`, { method: 'DELETE' }),
+export const documentsApi = {
+  listByProject: (projectId: string) => api<{ documents: Document[] }>(`/api/v1/projects/${projectId}/documents`),
+  create: (data: { projectId: string; workspaceId: string; title: string; fileUrl: string; fileType?: string; extractedText?: string }) =>
+    api<{ document: Document }>('/api/v1/documents', { method: 'POST', body: JSON.stringify(data) }),
+  delete: (id: string) => api<{ success: boolean }>(`/api/v1/documents/${id}`, { method: 'DELETE' }),
+};
+
+export const contractsApi = {
+  listByProject: (projectId: string) => api<{ contracts: ApiContract[] }>(`/api/v1/projects/${projectId}/contracts`),
+  create: (data: Partial<ApiContract> & { projectId: string; path: string; description: string }) =>
+    api<{ contract: ApiContract }>('/api/v1/contracts', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: Partial<ApiContract>) =>
+    api<{ contract: ApiContract; impactAnalysis?: any }>(`/api/v1/contracts/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+};
+
+export const architectureApi = {
+  get: (projectId: string) =>
+    api<{ components: ArchitectureComponent[]; connections: ArchitectureConnection[]; databaseModels: DatabaseModel[] }>(
+      `/api/v1/projects/${projectId}/architecture`
+    ),
+  createComponent: (data: { projectId: string; name: string; type: string; description: string; techStack: string }) =>
+    api<{ component: ArchitectureComponent }>('/api/v1/architecture/components', { method: 'POST', body: JSON.stringify(data) }),
+  createConnection: (data: { projectId: string; sourceComponentId: string; targetComponentId: string; label?: string }) =>
+    api<{ connection: ArchitectureConnection }>('/api/v1/architecture/connections', { method: 'POST', body: JSON.stringify(data) }),
+  createModel: (data: { projectId: string; name: string; description: string; fields: any[] }) =>
+    api<{ dbModel: DatabaseModel }>('/api/v1/architecture/models', { method: 'POST', body: JSON.stringify(data) }),
+};
+
+export const decisionsApi = {
+  listByProject: (projectId: string) => api<{ decisions: ProjectDecision[] }>(`/api/v1/projects/${projectId}/decisions`),
+  create: (data: { projectId: string; title: string; decision: string; reason: string; alternatives: string; relatedFeatures?: string[]; relatedArchitecture?: string[] }) =>
+    api<{ decision: ProjectDecision }>('/api/v1/decisions', { method: 'POST', body: JSON.stringify(data) }),
+};
+
+export const hackathonApi = {
+  getPlan: (projectId: string, remainingHours: number = 6) =>
+    api<{ hackathonPlan: any }>(`/api/v1/projects/${projectId}/hackathon-mode`, {
+      method: 'POST',
+      body: JSON.stringify({ remainingHours }),
+    }),
+};
+
+export const githubApi = {
+  get: (projectId: string) =>
+    api<{ repositories: any[]; pullRequests: PullRequest[] }>(`/api/v1/projects/${projectId}/github`),
+  connectRepo: (projectId: string, repoName: string, repoUrl: string) =>
+    api<{ repository: any }>(`/api/v1/projects/${projectId}/github/repositories`, {
+      method: 'POST',
+      body: JSON.stringify({ repoName, repoUrl }),
+    }),
+  reviewPR: (pullRequestId: string) =>
+    api<{ pullRequest: PullRequest; reviewSummary: any }>(`/api/v1/pull-requests/${pullRequestId}/ai-review`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+};
+
+export const aiAssistantApi = {
+  chat: (projectId: string, message: string, conversationId?: string) =>
+    api<{ conversationId: string; message: any; sources: any[] }>('/api/v1/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify({ projectId, message, conversationId }),
+    }),
+  getConversations: (projectId: string) =>
+    api<{ conversations: any[] }>(`/api/v1/projects/${projectId}/ai-conversations`),
 };
 
 export const uploadApi = {
-  getMode: () => api<{ mode: 'local' | 'r2' }>('/api/upload/mode'),
-  presign: (filename: string, contentType: string, folder?: string) =>
-    api<{ uploadUrl: string; publicUrl: string; key: string }>('/api/upload/presign', {
-      method: 'POST',
-      body: JSON.stringify({ filename, contentType, folder }),
-    }),
-  uploadFile: async (file: File, folder?: string) => {
-    const MAX_SIZE = 50 * 1024 * 1024; // 50MB
-    if (file.size > MAX_SIZE) {
-      throw new ApiError(400, 'File size exceeds the 50MB limit');
-    }
-
-    const { mode } = await uploadApi.getMode();
-
-    if (mode === 'r2') {
-      const { uploadUrl, publicUrl } = await uploadApi.presign(file.name, file.type, folder);
-      const s3Res = await fetch(uploadUrl, {
-        method: 'PUT',
-        body: file,
-        headers: { 'Content-Type': file.type },
-      });
-      if (!s3Res.ok) throw new ApiError(s3Res.status, 'Cloud upload failed');
-      return publicUrl;
-    }
-
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+  uploadFile: async (file: File) => {
+    const token = getToken();
     const formData = new FormData();
     formData.append('file', file);
 
-    const query = folder ? `?folder=${encodeURIComponent(folder)}` : '';
-    const res = await fetch(`${API_URL}/api/upload${query}`, {
+    const res = await fetch(`${API_URL}/api/upload`, {
       method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: formData,
     });
 
     if (!res.ok) {
-      const body = await res.json().catch(() => ({ error: res.statusText }));
-      throw new ApiError(res.status, body.error || 'Upload failed');
+      throw new ApiError(res.status, 'Upload failed');
     }
-
     const { publicUrl } = await res.json();
     return publicUrl as string;
   },

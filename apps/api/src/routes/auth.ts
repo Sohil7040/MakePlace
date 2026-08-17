@@ -5,7 +5,8 @@ import { loginSchema, registerSchema, passwordChangeSchema } from '../lib/schema
 import { anyAuthenticated } from '../lib/auth.js';
 
 export async function authRoutes(app: FastifyInstance) {
-  app.post('/api/auth/login', async (request, reply) => {
+  // Login Endpoint (supports /api/auth/login and /api/v1/auth/login)
+  const loginHandler = async (request: any, reply: any) => {
     const body = loginSchema.parse(request.body);
     const user = await prisma.user.findUnique({ where: { email: body.email } });
     if (!user) return reply.status(401).send({ error: 'Invalid credentials' });
@@ -18,9 +19,13 @@ export async function authRoutes(app: FastifyInstance) {
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, avatar: user.avatar },
     };
-  });
+  };
 
-  app.post('/api/auth/register', async (request, reply) => {
+  app.post('/api/auth/login', loginHandler);
+  app.post('/api/v1/auth/login', loginHandler);
+
+  // Register Endpoint
+  const registerHandler = async (request: any, reply: any) => {
     const body = registerSchema.parse(request.body);
     const existing = await prisma.user.findUnique({ where: { email: body.email } });
     if (existing) return reply.status(409).send({ error: 'Email already registered' });
@@ -31,7 +36,7 @@ export async function authRoutes(app: FastifyInstance) {
         name: body.name,
         email: body.email,
         passwordHash,
-        role: body.role || 'student',
+        role: body.role || 'member',
       },
     });
 
@@ -40,17 +45,36 @@ export async function authRoutes(app: FastifyInstance) {
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role, avatar: user.avatar },
     });
-  });
+  };
 
-  app.get('/api/auth/me', { preHandler: anyAuthenticated }, async (request) => {
+  app.post('/api/auth/register', registerHandler);
+  app.post('/api/v1/auth/register', registerHandler);
+
+  // Current User (/api/auth/me and /api/v1/auth/me)
+  const meHandler = async (request: any) => {
     const user = await prisma.user.findUnique({
       where: { id: request.user.id },
-      select: { id: true, name: true, email: true, role: true, avatar: true, student: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        avatar: true,
+        bio: true,
+        skills: true,
+        experience: true,
+        availability: true,
+        workspaceMembers: { include: { workspace: true } },
+      },
     });
     return { user };
-  });
+  };
 
-  app.patch('/api/auth/password', { preHandler: anyAuthenticated }, async (request, reply) => {
+  app.get('/api/auth/me', { preHandler: anyAuthenticated }, meHandler);
+  app.get('/api/v1/auth/me', { preHandler: anyAuthenticated }, meHandler);
+
+  // Password Change
+  app.patch('/api/v1/auth/password', { preHandler: anyAuthenticated }, async (request, reply) => {
     const body = passwordChangeSchema.parse(request.body);
     const user = await prisma.user.findUnique({ where: { id: request.user.id } });
     if (!user) return reply.status(404).send({ error: 'User not found' });
